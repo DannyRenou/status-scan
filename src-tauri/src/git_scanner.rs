@@ -70,26 +70,39 @@ pub fn scan_user_repos() -> Vec<RepoInfo> {
 }
 
 /// Executes a native 'git status' command and returns the stdout.
-pub fn get_repo_status(path: &str) -> String {
-    let output = Command::new("git").arg("status").current_dir(path).output();
+pub fn get_repo_status(path: &str) -> Result<String, String> {
+    if !Path::new(path).exists() {
+        return Err(format!("Le chemin n'existe pas : {}", path));
+    }
 
-    if let Ok(out) = output {
-        String::from_utf8_lossy(&out.stdout).to_string()
+    let output = Command::new("git")
+        .arg("status")
+        .current_dir(path)
+        .output()
+        .map_err(|e| e.to_string())?;
+
+    if output.status.success() {
+        Ok(String::from_utf8_lossy(&output.stdout).to_string())
     } else {
-        "Erreur lors de l'exécution de git status".to_string()
+        Err(String::from_utf8_lossy(&output.stderr).to_string())
     }
 }
 
-/// Executes a native 'git pull' command and returns the combination of stdout/stderr.
-pub fn pull_repo(path: &str) -> String {
-    let output = Command::new("git").arg("pull").current_dir(path).output();
+/// Executes a native 'git pull' command.
+pub fn pull_repo(path: &str) -> Result<String, String> {
+    let output = Command::new("git")
+        .arg("pull")
+        .current_dir(path)
+        .output()
+        .map_err(|e| e.to_string())?;
 
-    if let Ok(out) = output {
-        let stdout = String::from_utf8_lossy(&out.stdout).to_string();
-        let stderr = String::from_utf8_lossy(&out.stderr).to_string();
-        format!("{}\n{}", stdout, stderr)
+    let stdout = String::from_utf8_lossy(&output.stdout).to_string();
+    let stderr = String::from_utf8_lossy(&output.stderr).to_string();
+
+    if output.status.success() {
+        Ok(stdout)
     } else {
-        "Erreur lors de l'exécution de git pull".to_string()
+        Err(format!("{}\n{}", stdout, stderr))
     }
 }
 
@@ -116,7 +129,7 @@ pub fn get_changed_files(path: &str) -> Vec<GitFile> {
 }
 
 /// Executes 'git add' for a list of files. If files is empty, it adds everything.
-pub fn execute_git_add(path: &str, files: Vec<String>) -> String {
+pub fn execute_git_add(path: &str, files: Vec<String>) -> Result<String, String> {
     let mut command = Command::new("git");
     command.arg("add").current_dir(path);
 
@@ -124,65 +137,62 @@ pub fn execute_git_add(path: &str, files: Vec<String>) -> String {
         command.arg(".");
     } else {
         for file in files {
+            // Security: arg() handles spaces and special chars safely
             command.arg(file);
         }
     }
 
-    let output = command.output();
+    let output = command.output().map_err(|e| e.to_string())?;
 
-    if let Ok(out) = output {
-        if out.status.success() {
-            "Fichiers ajoutés avec succès !".to_string()
-        } else {
-            String::from_utf8_lossy(&out.stderr).to_string()
-        }
+    if output.status.success() {
+        Ok("Fichiers ajoutés avec succès !".to_string())
     } else {
-        "Impossible d'exécuter git add".to_string()
+        Err(String::from_utf8_lossy(&output.stderr).to_string())
     }
 }
 
 /// Executes 'git commit -m <message>'
-pub fn execute_git_commit(path: &str, message: &str) -> String {
+pub fn execute_git_commit(path: &str, message: &str) -> Result<String, String> {
+    if message.trim().is_empty() {
+        return Err("Le message de commit ne peut pas être vide.".to_string());
+    }
+
     let output = Command::new("git")
         .args(["commit", "-m", message])
         .current_dir(path)
-        .output();
+        .output()
+        .map_err(|e| e.to_string())?;
 
-    if let Ok(out) = output {
-        if out.status.success() {
-            "Commit effectué avec succès !".to_string()
-        } else {
-            let stderr = String::from_utf8_lossy(&out.stderr).to_string();
-            if stderr.is_empty() {
-                String::from_utf8_lossy(&out.stdout).to_string()
-            } else {
-                stderr
-            }
-        }
+    if output.status.success() {
+        Ok("Commit effectué avec succès !".to_string())
     } else {
-        "Impossible d'exécuter git commit".to_string()
+        let stderr = String::from_utf8_lossy(&output.stderr).to_string();
+        let stdout = String::from_utf8_lossy(&output.stdout).to_string();
+        if stderr.is_empty() {
+            Err(stdout)
+        } else {
+            Err(stderr)
+        }
     }
 }
 
 /// Executes 'git push'
-pub fn execute_git_push(path: &str) -> String {
+pub fn execute_git_push(path: &str) -> Result<String, String> {
     let output = Command::new("git")
         .arg("push")
         .current_dir(path)
-        .output();
+        .output()
+        .map_err(|e| e.to_string())?;
 
-    if let Ok(out) = output {
-        if out.status.success() {
-            "Push effectué avec succès !".to_string()
-        } else {
-            let stderr = String::from_utf8_lossy(&out.stderr).to_string();
-            if stderr.is_empty() {
-                String::from_utf8_lossy(&out.stdout).to_string()
-            } else {
-                stderr
-            }
-        }
+    if output.status.success() {
+        Ok("Push effectué avec succès !".to_string())
     } else {
-        "Impossible d'exécuter git push".to_string()
+        let stderr = String::from_utf8_lossy(&output.stderr).to_string();
+        let stdout = String::from_utf8_lossy(&output.stdout).to_string();
+        if stderr.is_empty() {
+            Err(stdout)
+        } else {
+            Err(stderr)
+        }
     }
 }

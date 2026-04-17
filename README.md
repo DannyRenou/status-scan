@@ -1,73 +1,92 @@
-# 📂 Status Scan - Documentation Détaillée
+# Status Scan 🚀
 
-Une application Tauri haut de gamme pour surveiller l'état de vos dépôts Git, conçue pour la performance et le design.
+**Status Scan** est une application bureau ultra-moderne conçue pour les développeurs souhaitant surveiller et gérer l'état de leurs dépôts Git locaux avec élégance et rapidité. Construite avec **Tauri, Rust et React**, elle allie la performance du système à une interface utilisateur premium "White & Rose".
 
----
+## ✨ Fonctionnalités Clés
 
-## 🏗️ Architecture Backend (Rust)
+### 1. 🔍 Scan Intelligent
+- Identification récursive et ultra-rapide des dépôts Git dans vos répertoires locaux.
+- Optimisé pour ignorer les dossiers lourds (`node_modules`, `target`, `.git`, etc.).
 
-Le backend est responsable des interactions directes avec le système de fichiers (OS) et l'exécution des commandes Git via des processus système.
+### 2. 📊 Rapport de Statut Interactif
+- Affichage clair de l'état de chaque dépôt (Propre vs Modifié).
+- **Terminal Intégré** : Visualisation du `git status` avec **coloration syntaxique** (Vert pour nouveau, Ambre pour modifié, Rouge pour supprimé).
+- Détection automatique des changements indexés (*staged*).
 
-### `src-tauri/src/git_scanner.rs`
-C'est le cœur métier de l'application.
-- **`scan_user_repos()`** : 
-    - Utilise `std::env::var("USERPROFILE")` pour localiser le dossier home de l'utilisateur Windows.
-    - Scanne récursivement les dossiers clés (`Documents`, `Desktop`, `Projects`, etc.).
-    - Utilise la bibliothèque `walkdir` avec un filtre d'optimisation : elle ignore les dossiers lourds comme `node_modules`, `target` ou `.git` eux-mêmes lors de la descente récursive pour éviter les scans interminables.
-    - S'arrête lorsqu'elle trouve un dossier qui contient un sous-dossier `.git`, et l'ajoute à la liste.
-- **`get_repo_status(path)`** : 
-    - Utilise `std::process::Command` pour exécuter `git status` dans le répertoire spécifié.
-    - Récupère la sortie standard (`stdout`) brute.
-- **`pull_repo(path)`** : 
-    - Similaire à status, mais exécute `git pull`. Elle regroupe `stdout` et `stderr` pour capturer les messages de succès comme les erreurs réseau.
+### 3. 🛠️ Workflow Git Complet
+- **Git Pull** : Mise à jour en un clic des dépôts propres.
+- **Git Add (Staging)** : Interface granulaire pour sélectionner précisément les fichiers à indexer ou tout ajouter d'un coup.
+- **Git Commit & Push** : Écran dédié pour saisir votre message de commit obligatoirement, suivi d'un push automatique vers votre dépôt distant.
 
-### `src-tauri/src/lib.rs`
-C'est le pont (bridge) entre Rust et React (Tauri IPC).
-- **`#[tauri::command]`** : Expose les fonctions Rust au frontend sous forme de promesses asynchrones.
-- **`check_git_status`** : Cette fonction transforme une liste de chemins bruts en objets `RepoStatus` complets (Nom, Chemin, Statut) pour que le frontend n'ait aucune manipulation de chaîne à faire.
+### 4. 🎨 Design Premium
+- Thème **White & Rose** avec Glassmorphism et ombres portées dynamiques.
+- Utilisabilité Maximale : Navigation par étapes fluides, animations avec Framer Motion, et icônes alignées au pixel près.
+- Terminaux **Pure Black** pour un contraste professionnel.
 
 ---
 
-## ⚛️ Architecture Frontend (React + TypeScript)
+## 🛠️ Stack Technique
 
-Le UI utilise un système de navigation basé sur l'état (`state`) au lieu de routes classiques pour garantir une rapidité exceptionnelle.
-
-### `src/screens/`
-- **`HomeScreen.tsx`** : Utilise `framer-motion` pour l'entrée graphique du titre. C'est ici qu'on déclenche le scan global.
-- **`RepoSelectionScreen.tsx`** : 
-    - Gère un tableau d'identifiants (chemins) sélectionnés.
-    - Affiche les dépôts dans une liste optimisée avec des transitions décalées (`staggered entry`).
-- **`StatusResultScreen.tsx`** : 
-    - C'est l'écran le plus complexe techniquement. 
-    - Il découpe la sortie de `git status` en blocs (`preview` vs `full`) pour permettre la rétractation.
-    - Il intègre un système d'analyse de texte (`.includes('clean')`) pour décider d'afficher ou non le bouton Git Pull.
+- **Frontend** : [React](https://reactjs.org/) + [Vite](https://vitejs.dev/)
+- **Backend** : [Rust](https://www.rust-lang.org/) (Core) + [Tauri](https://tauri.app/) (Bridge)
+- **Styling** : Vanilla CSS 3 (Design Tokens & Glassmorphism)
+- **Icons** : [Lucide React](https://lucide.dev/)
+- **Animations** : [Framer Motion](https://www.framer.com/motion/)
 
 ---
 
-## 🎨 Système de Design (DA)
+## 📁 Structure du Projet
 
-Toute la direction artistique est gérée dans **`src/index.css`**.
-- **Variables de Design** : Pas de framework CSS externe (Tailwind, Bootstrap) pour un contrôle total. Tout est en Vanilla CSS moderne.
-- **Glassmorphism** : Utilisation de `backdrop-filter: blur(20px)` et `rgba(255, 255, 255, 0.95)` sur les cartes.
-- **Shadows (Long)** : Les ombres sont construites en 3 couches (superposition de `box-shadow`) pour donner un aspect naturel et profond qui suit la forme des éléments.
-- **Animations** : `framer-motion` gère les transitions entre écrans (`exit` et `initial` props) pour éviter les changements brusques.
-
----
-
-## 🔧 Maintenance et Extension
-
-### Guide pour un nouveau collaborateur :
-1. **Modifier le Scan** : Si vous voulez ajouter des dossiers à ignorer (ex: `venv`), modifiez le filtre dans `git_scanner.rs`.
-2. **Nouvelle Action Git** : 
-    - Ajoutez une fonction dans `git_scanner.rs`.
-    - Enregistrez-la dans `lib.rs`.
-    - Ajoutez un bouton dans un Screen et appelez-la avec `invoke()`.
-3. **Typage** : Tous les modèles de données échangés sont définis dans `src/types/git.ts`. Assurez-vous de les garder à jour.
-
----
-
-## 🛠️ Commandes Utiles
-```bash
-npm run tauri dev   # Lancer en mode développement
-npm run tauri build # Compiler pour la production (.msi, .exe)
+```text
+status-scan/
+├── src-tauri/
+│   ├── src/
+│   │   ├── main.rs          # Point d'entrée Tauri
+│   │   ├── lib.rs           # Interface Commands (Rust -> JS)
+│   │   └── git_scanner.rs   # Logique métier pure (Git commands)
+│   └── Cargo.toml           # Dépendances Rust (Tauri Plugins)
+├── src/
+│   ├── screens/             # Composants de navigation par état
+│   │   ├── HomeScreen.tsx
+│   │   ├── RepoSelectionScreen.tsx
+│   │   ├── StatusResultScreen.tsx
+│   │   ├── GitAddScreen.tsx
+│   │   └── GitCommitScreen.tsx
+│   ├── types/               # TypeScript Interfaces
+│   ├── App.tsx              # Gestion d'état globale et navigation
+│   └── index.css            # Système de design unifié
+└── README.md                # Cette documentation
 ```
+
+---
+
+## 🚀 Développement et Build
+
+### Prérequis
+- Node.js & npm
+- Rust & Cargo (via rustup)
+
+### Installation
+```bash
+npm install
+```
+
+### Lancer en développement
+```bash
+npm run tauri dev
+```
+
+### Compiler pour la production
+```bash
+npm run tauri build
+```
+
+---
+
+## 🛡️ Maintenance et Évolutions
+
+- **Ajouter une commande Git** : Implémenter la logique dans `git_scanner.rs` via `std::process::Command`, l'exposer dans `lib.rs` comme `#[tauri::command]`, puis l'appeler via `invoke` dans le frontend.
+- **Modifier le Design** : Toutes les variables de style se trouvent dans `:root` au début de `src/index.css`.
+
+---
+*Développé avec ❤️ par Antigravity.*

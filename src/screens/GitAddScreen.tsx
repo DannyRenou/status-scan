@@ -54,14 +54,16 @@ export default function GitAddScreen({ onBack, repoPath }: Props) {
     setMessage(null);
     try {
       const response = await invoke("add_git_files", { path: repoPath, files: paths });
+      // Case: Success -> response is the success message
       setMessage(response as string);
       // Refresh file list after adding
       setTimeout(() => {
         fetchFiles();
       }, 1000);
     } catch (err) {
+      // Case: Error -> err is the Error String from Rust
       console.error("Git add failed:", err);
-      setMessage("Erreur lors de l'ajout.");
+      setMessage(String(err));
     } finally {
       setActing(false);
     }

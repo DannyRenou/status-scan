@@ -31,28 +31,21 @@ export default function GitCommitScreen({ onBack, repoPath }: Props) {
     setPushResult(null);
 
     try {
+      // 1. Commit - Will throw if Rust returns Err
       const commitResp = await invoke("commit_git_changes", { 
         path: repoPath, 
         message: message.trim() 
       }) as string;
-      
-      if (!commitResp.includes("succès")) {
-        setError(commitResp);
-        setActing(false);
-        return;
-      }
       setCommitResult(commitResp);
 
+      // 2. Push - Will throw if Rust returns Err
       const pushResp = await invoke("push_git_changes", { path: repoPath }) as string;
-      if (pushResp.includes("succès")) {
-        setPushResult(pushResp);
-        setMessage("");
-      } else {
-        setError("Commit réussi, mais le Push a échoué : " + pushResp);
-      }
+      setPushResult(pushResp);
+      setMessage(""); 
     } catch (err) {
       console.error("Git flow failed:", err);
-      setError("Une erreur système est survenue.");
+      // Backend Err results land here automatically via Tauri/Result
+      setError(String(err));
     } finally {
       setActing(false);
     }
