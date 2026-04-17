@@ -1,88 +1,165 @@
-use serde::{Serialize, Deserialize};
-use walkdir::WalkDir;
-use std::process::Command;
+use serde::{Deserialize, Serialize};
 use std::path::Path;
+use std::process::Command;
+use walkdir::WalkDir;
 
-#[derive(Debug, Serialize, Deserialize, Clone)]
+/// Represents basic information about a found Git repository.
+#[derive(Serialize, Deserialize, Debug)]
 pub struct RepoInfo {
-    pub path: String,
     pub name: String,
+    pub path: String,
 }
 
-#[derive(Debug, Serialize, Deserialize, Clone)]
-pub struct RepoStatus {
-    pub path: String,
+/// Represents a single file and its Git status (Modified, New, etc.)
+#[derive(Serialize, Deserialize, Debug)]
+pub struct GitFile {
     pub name: String,
+    pub status: String, // e.g., "M", "A", "??", "D"
+}
+
+/// Represents the full status information for a repository.
+#[derive(Serialize, Deserialize, Debug)]
+pub struct RepoStatus {
+    pub name: String,
+    pub path: String,
     pub raw_status: String,
 }
 
+/// Scans the user's root directories (Documents) for any folder containing a .git subdirectory.
 pub fn scan_user_repos() -> Vec<RepoInfo> {
     let mut repos = Vec::new();
-    let home = std::env::var("USERPROFILE").unwrap_or_else(|_| "C:/".to_string());
-    
-    let roots = vec![
-        format!("{}/Documents", home),
-        format!("{}/Desktop", home),
-        format!("{}/Source", home),
-        format!("{}/Repos", home),
-        format!("{}/Projects", home),
-        format!("{}/Projets", home),
-    ];
+    // Get the base home directory for the current user
+    let home = std::env::var("USERPROFILE").unwrap_or_else(|_| "C:".to_string());
 
-    for root in roots {
-        let root_path = Path::new(&root);
-        if !root_path.exists() {
+    // We focus on the Documents folder for standard projects
+    // You can add Desktop or others here
+    let base_paths = vec![format!("{}\\Documents", home)];
+
+    for base in base_paths {
+        if !Path::new(&base).exists() {
             continue;
         }
 
-        let walker = WalkDir::new(root)
-            .min_depth(1)
-            .max_depth(5) 
-            .follow_links(false)
+        // WalkDir efficiently traverses the file system
+        for entry in WalkDir::new(base)
             .into_iter()
             .filter_entry(|e| {
                 let name = e.file_name().to_string_lossy();
-                name != "node_modules" && name != "target" && name != "dist" && name != ".next" && name != "vendor" && name != ".git"
-            });
-
-        for entry in walker.filter_map(|e| e.ok()) {
-            let dot_git = entry.path().join(".git");
-            if dot_git.exists() && dot_git.is_dir() {
-                let repo_path = entry.path().to_path_buf();
-                let name = repo_path.file_name().unwrap_or_default().to_string_lossy().to_string();
-                let normalized_path = repo_path.to_string_lossy().replace("\\", "/");
-
+                // Performance Optimization: Skip massive/irrelevant directories during search
+                name != "node_modules"
+                    && name != "target"
+                    && name != ".git"
+                    && name != "dist"
+                    && name != "vendor"
+            })
+            .filter_map(|e| e.ok())
+        {
+            // If the folder contains a .git folder, it's a repo
+            let git_dir = entry.path().join(".git");
+            if git_dir.is_dir() {
                 repos.push(RepoInfo {
-                    path: normalized_path,
-                    name,
+                    name: entry.file_name().to_string_lossy().to_string(),
+                    path: entry.path().to_string_lossy().to_string(),
                 });
             }
         }
     }
-    
-    repos.sort_by(|a, b| a.path.cmp(&b.path));
-    repos.dedup_by(|a, b| a.path == b.path);
-    
+    // Sort by name for a clean UI experience
+    repos.sort_by(|a, b| a.name.cmp(&b.name));
     repos
 }
 
-pub fn get_repo_status(path: &str) -> RepoStatus {
-    let output = Command::new("git")
-        .current_dir(path)
-        .arg("status")
-        .output();
+/// Executes a native 'git status' command and returns the stdout.
+pub fn get_repo_status(path: &str) -> String {
+    let output = Command::new("git").arg("status").current_dir(path).output();
 
-    let name = Path::new(path).file_name().unwrap_or_default().to_string_lossy().to_string();
-
-    let raw_status = if let Ok(out) = output {
+    if let Ok(out) = output {
         String::from_utf8_lossy(&out.stdout).to_string()
     } else {
-        "Error running git status".to_string()
-    };
+        "Erreur lors de l'exécution de git status".to_string()
+    }
+}
 
-    RepoStatus {
-        path: path.to_string(),
-        name,
-        raw_status: if raw_status.trim().is_empty() { "Working tree clean".to_string() } else { raw_status },
+/// Executes a native 'git pull' command and returns the combination of stdout/stderr.
+pub fn pull_repo(path: &str) -> String {
+    let output = Command::new("git").arg("pull").current_dir(path).output();
+
+    if let Ok(out) = output {
+        let stdout = String::from_utf8_lossy(&out.stdout).to_string();
+        let stderr = String::from_utf8_lossy(&out.stderr).to_string();
+        format!("{}\n{}", stdout, stderr)
+    } else {
+        "Erreur lors de l'exécution de git pull".to_string()
+    }
+}
+
+/// Returns a list of changed files using 'git status --porcelain'
+pub fn get_changed_files(path: &str) -> Vec<GitFile> {
+    let output = Command::new("git")
+        .args(["status", "--porcelain"])
+        .current_dir(path)
+        .output();
+
+    let mut files = Vec::new();
+
+    if let Ok(out) = output {
+        let content = String::from_utf8_lossy(&out.stdout);
+        for line in content.lines() {
+            if line.len() > 3 {
+                let status = line[..2].trim().to_string();
+                let name = line[3..].to_string();
+                files.push(GitFile { name, status });
+            }
+        }
+    }
+    files
+}
+
+/// Executes 'git add' for a list of files. If files is empty, it adds everything.
+pub fn execute_git_add(path: &str, files: Vec<String>) -> String {
+    let mut command = Command::new("git");
+    command.arg("add").current_dir(path);
+
+    if files.is_empty() {
+        command.arg(".");
+    } else {
+        for file in files {
+            command.arg(file);
+        }
+    }
+
+    let output = command.output();
+
+    if let Ok(out) = output {
+        if out.status.success() {
+            "Fichiers ajoutés avec succès !".to_string()
+        } else {
+            String::from_utf8_lossy(&out.stderr).to_string()
+        }
+    } else {
+        "Impossible d'exécuter git add".to_string()
+    }
+}
+
+/// Executes 'git commit -m <message>'
+pub fn execute_git_commit(path: &str, message: &str) -> String {
+    let output = Command::new("git")
+        .args(["commit", "-m", message])
+        .current_dir(path)
+        .output();
+
+    if let Ok(out) = output {
+        if out.status.success() {
+            "Commit effectué avec succès !".to_string()
+        } else {
+            let stderr = String::from_utf8_lossy(&out.stderr).to_string();
+            if stderr.is_empty() {
+                String::from_utf8_lossy(&out.stdout).to_string()
+            } else {
+                stderr
+            }
+        }
+    } else {
+        "Impossible d'exécuter git commit".to_string()
     }
 }

@@ -8,3 +8,8 @@ export interface RepoStatus {
   name: string;
   raw_status: string;
 }
+
+export interface GitFile {
+  name: string;
+  status: string;
+}
