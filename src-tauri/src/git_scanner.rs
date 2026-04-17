@@ -163,3 +163,26 @@ pub fn execute_git_commit(path: &str, message: &str) -> String {
         "Impossible d'exécuter git commit".to_string()
     }
 }
+
+/// Executes 'git push'
+pub fn execute_git_push(path: &str) -> String {
+    let output = Command::new("git")
+        .arg("push")
+        .current_dir(path)
+        .output();
+
+    if let Ok(out) = output {
+        if out.status.success() {
+            "Push effectué avec succès !".to_string()
+        } else {
+            let stderr = String::from_utf8_lossy(&out.stderr).to_string();
+            if stderr.is_empty() {
+                String::from_utf8_lossy(&out.stdout).to_string()
+            } else {
+                stderr
+            }
+        }
+    } else {
+        "Impossible d'exécuter git push".to_string()
+    }
+}

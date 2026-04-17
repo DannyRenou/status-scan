@@ -1,5 +1,5 @@
 mod git_scanner;
-use git_scanner::{RepoInfo, RepoStatus, scan_user_repos, get_repo_status, pull_repo, get_changed_files, execute_git_add, execute_git_commit};
+use git_scanner::{RepoInfo, RepoStatus, scan_user_repos, get_repo_status, pull_repo, get_changed_files, execute_git_add, execute_git_commit, execute_git_push};
 use std::path::Path;
 
 /// Tauri command to initiate the initial scan of the user's hard drive.
@@ -50,6 +50,11 @@ fn commit_git_changes(path: String, message: String) -> String {
     execute_git_commit(&path, &message)
 }
 
+#[tauri::command]
+fn push_git_changes(path: String) -> String {
+    execute_git_push(&path)
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -61,7 +66,8 @@ pub fn run() {
             pull_git_repo,
             get_git_changed_files,
             add_git_files,
-            commit_git_changes
+            commit_git_changes,
+            push_git_changes
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

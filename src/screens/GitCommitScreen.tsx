@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
-import { History, Send, RefreshCw, CheckCircle2, AlertCircle } from "lucide-react";
+import { History, Send, RefreshCw, CheckCircle2, AlertCircle, CloudUpload } from "lucide-react";
 import { invoke } from "@tauri-apps/api/core";
 
 interface Props {
@@ -9,19 +9,19 @@ interface Props {
 }
 
 /**
- * GitCommitScreen - Handles the final step of the Git workflow.
- * Provides a mandatory message input and executes 'git commit -m'.
+ * GitCommitScreen - Handles commit and automatic push.
  */
 export default function GitCommitScreen({ onBack, repoPath }: Props) {
   const [message, setMessage] = useState("");
   const [acting, setActing] = useState(false);
-  const [result, setResult] = useState<string | null>(null);
+  const [commitResult, setCommitResult] = useState<string | null>(null);
+  const [pushResult, setPushResult] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   /**
-   * Executes the git commit command on the backend.
+   * Sequence: Commit -> then if success -> Push
    */
-  async function handleCommit() {
+  async function handleAction() {
     if (!message.trim()) {
       setError("Le message de commit est obligatoire.");
       return;
@@ -29,23 +29,34 @@ export default function GitCommitScreen({ onBack, repoPath }: Props) {
 
     setActing(true);
     setError(null);
-    setResult(null);
+    setCommitResult(null);
+    setPushResult(null);
 
     try {
-      const response = await invoke("commit_git_changes", { 
+      // 1. Commit
+      const commitResp = await invoke("commit_git_changes", { 
         path: repoPath, 
         message: message.trim() 
-      });
+      }) as string;
       
-      const resStr = response as string;
-      if (resStr.includes("succès")) {
-        setResult(resStr);
-        setMessage(""); // Clear message on success
+      if (!commitResp.includes("succès")) {
+        setError(commitResp);
+        setActing(false);
+        return;
+      }
+      setCommitResult(commitResp);
+
+      // 2. Push automatically after commit success
+      const pushResp = await invoke("push_git_changes", { path: repoPath }) as string;
+      if (pushResp.includes("succès")) {
+        setPushResult(pushResp);
+        setMessage(""); // Clear message only after full success
       } else {
-        setError(resStr);
+        // We warn about push failure but commit is already done
+        setError("Commit réussi, mais le Push a échoué : " + pushResp);
       }
     } catch (err) {
-      console.error("Commit failed:", err);
+      console.error("Git flow failed:", err);
       setError("Une erreur système est survenue.");
     } finally {
       setActing(false);
@@ -61,7 +72,6 @@ export default function GitCommitScreen({ onBack, repoPath }: Props) {
         style={{ maxWidth: '650px' }}
       >
         <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
-          {/* Decorative Icon Header */}
           <div style={{ 
             background: 'linear-gradient(135deg, rgba(20, 184, 166, 0.1), rgba(59, 130, 246, 0.1))',
             padding: '2rem',
@@ -72,27 +82,27 @@ export default function GitCommitScreen({ onBack, repoPath }: Props) {
             alignItems: 'center',
             justifyContent: 'center'
           }}>
-            <Send size={48} />
+            <CloudUpload size={48} />
           </div>
           
-          <h2 style={{ fontSize: '2.5rem', fontWeight: 900, margin: 0 }}>Valider les changements</h2>
+          <h2 style={{ fontSize: '2.5rem', fontWeight: 900, margin: 0 }}>Commit & Push</h2>
           <p className="subtitle" style={{ marginBottom: '2.5rem' }}>
             Dépôt : <span style={{ color: '#14b8a6', fontWeight: 700 }}>{repoPath.split('\\').pop()}</span>
           </p>
 
           {/* Feedback Section */}
           <AnimatePresence>
-            {result && (
+            {(commitResult || pushResult) && (
               <motion.div 
                 initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: 'auto' }}
                 style={{ 
                   background: '#f0fdf4', color: '#166534', padding: '1.25rem 2rem', 
                   borderRadius: '1.5rem', marginBottom: '2rem', fontWeight: 600, 
-                  border: '1px solid #bbfcce', display: 'flex', alignItems: 'center', gap: '12px', width: '100%'
+                  border: '1px solid #bbfcce', width: '100%', fontSize: '0.95rem'
                 }}
               >
-                <CheckCircle2 size={20} />
-                <span>{result}</span>
+                {commitResult && <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}><CheckCircle2 size={16} /> {commitResult}</div>}
+                {pushResult && <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginTop: '4px' }}><CheckCircle2 size={16} /> {pushResult}</div>}
               </motion.div>
             )}
             {error && (
@@ -118,7 +128,7 @@ export default function GitCommitScreen({ onBack, repoPath }: Props) {
             <textarea 
               value={message}
               onChange={(e) => setMessage(e.target.value)}
-              placeholder="Qu'est-ce qui a changé ?"
+              placeholder="Expliquez vos changements..."
               style={{
                 width: '100%',
                 height: '140px',
@@ -127,38 +137,33 @@ export default function GitCommitScreen({ onBack, repoPath }: Props) {
                 border: '1px solid #e2e8f0',
                 background: '#f8fafc',
                 fontSize: '1.1rem',
-                fontFamily: 'inherit',
                 color: '#0f172a',
                 outline: 'none',
-                transition: 'all 0.3s ease',
                 resize: 'none'
               }}
-              onFocus={(e) => e.target.style.borderColor = '#14b8a6'}
-              onBlur={(e) => e.target.style.borderColor = '#e2e8f0'}
             />
           </div>
           
           <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem', width: '100%' }}>
             <button 
               className="primary-btn" 
-              onClick={handleCommit}
+              onClick={handleAction}
               disabled={acting || !message.trim()}
               style={{ 
                 width: '100%', 
                 background: 'linear-gradient(135deg, #14b8a6, #0d9488)',
-                boxShadow: '0 10px 15px -3px rgba(20, 184, 166, 0.3)',
                 padding: '1.25rem'
               }}
             >
               {acting ? (
                 <>
                   <RefreshCw className="animate-spin" size={24} />
-                  <span style={{ marginLeft: '12px', lineHeight: 1 }}>Validation...</span>
+                  <span style={{ marginLeft: '12px', lineHeight: 1 }}>Action en cours...</span>
                 </>
               ) : (
                 <>
-                  <Send size={22} style={{ flexShrink: 0, marginTop: '-1px' }} />
-                  <span style={{ marginLeft: '12px', lineHeight: 1 }}>Faire le commit</span>
+                  <CloudUpload size={22} style={{ flexShrink: 0, marginTop: '-1px' }} />
+                  <span style={{ marginLeft: '12px', lineHeight: 1 }}>Commit & Push</span>
                 </>
               )}
             </button>
@@ -171,7 +176,6 @@ export default function GitCommitScreen({ onBack, repoPath }: Props) {
                 background: 'transparent', 
                 color: '#64748b', 
                 boxShadow: 'none',
-                border: 'none',
                 padding: '1rem'
               }}
             >
